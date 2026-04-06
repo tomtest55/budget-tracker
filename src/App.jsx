@@ -30,7 +30,7 @@ export default function BudgetTracker() {
   const [showReset, setShowReset] = useState(false);
   const [amountStr, setAmountStr] = useState("0");
   const [category, setCategory] = useState("Bar");
-  const [source, setSource] = useState("Cash");
+  const [source, setSource] = useState("Cash $$$");
   const [activeTab, setActiveTab] = useState("dashboard");
   const [scanline, setScanline] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -41,13 +41,13 @@ export default function BudgetTracker() {
   const [exportText, setExportText] = useState("");
 
   useEffect(() => {
-    const load = async () => {
+    const load = () => {
       try {
-        const result = await window.storage.get("budget-transactions");
-        if (result) setTransactions(JSON.parse(result.value));
-        const sd = await window.storage.get("budget-start-date");
-        if (sd) setStartDate(sd.value);
-        else { const today = new Date().toISOString(); setStartDate(today); window.storage.set("budget-start-date", today); }
+        const txns = localStorage.getItem("budget-transactions");
+        if (txns) setTransactions(JSON.parse(txns));
+        const sd = localStorage.getItem("budget-start-date");
+        if (sd) setStartDate(sd);
+        else { const today = new Date().toISOString(); setStartDate(today); localStorage.setItem("budget-start-date", today); }
       } catch {}
       setLoaded(true);
     };
@@ -56,7 +56,7 @@ export default function BudgetTracker() {
 
   useEffect(() => {
     if (!loaded) return;
-    window.storage.set("budget-transactions", JSON.stringify(transactions)).catch(() => {});
+    localStorage.setItem("budget-transactions", JSON.stringify(transactions));
   }, [transactions, loaded]);
 
   useEffect(() => {
@@ -64,10 +64,7 @@ export default function BudgetTracker() {
     return () => clearInterval(interval);
   }, []);
 
-  const triggerFlash = () => {
-    setFlash(true);
-    setTimeout(() => setFlash(false), 180);
-  };
+  const triggerFlash = () => { setFlash(true); setTimeout(() => setFlash(false), 180); };
 
   const pressKey = (k) => {
     triggerFlash();
@@ -80,21 +77,13 @@ export default function BudgetTracker() {
     });
   };
 
-  const openAdd = () => {
-    setAmountStr("0");
-    setCategory("Bar");
-    setSource("Cash $$$");
-    setShowAdd(true);
-  };
+  const openAdd = () => { setAmountStr("0"); setCategory("Bar"); setSource("Cash $$$"); setShowAdd(true); };
 
   const addTransaction = () => {
     const amt = parseFloat(amountStr);
     if (!amt || amt <= 0) return;
     triggerFlash();
-    setTransactions(prev => [{
-      id: Date.now(), amount: amt, category, source,
-      date: new Date().toLocaleDateString()
-    }, ...prev]);
+    setTransactions(prev => [{ id: Date.now(), amount: amt, category, source, date: new Date().toLocaleDateString() }, ...prev]);
     setTimeout(() => setShowAdd(false), 200);
   };
 
@@ -102,7 +91,7 @@ export default function BudgetTracker() {
     triggerFlash();
     const today = new Date().toISOString();
     setStartDate(today);
-    window.storage.set("budget-start-date", today);
+    localStorage.setItem("budget-start-date", today);
     setTransactions([]);
     setShowReset(false);
   };
@@ -116,41 +105,21 @@ export default function BudgetTracker() {
   const barColor = pct < 60 ? "#00ff41" : pct < 85 ? "#ffaa00" : "#ff2244";
   const cycleDay = startDate ? Math.min(Math.floor((new Date() - new Date(startDate)) / (1000*60*60*24)) + 1, 30) : 1;
 
-  const byCategory = CATEGORIES.map(cat => ({
-    cat, total: transactions.filter(t => t.category === cat).reduce((s, t) => s + t.amount, 0)
-  })).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
-
-  const bySource = PAYMENT_SOURCES.map(src => ({
-    src, total: transactions.filter(t => t.source === src).reduce((s, t) => s + t.amount, 0)
-  }));
+  const byCategory = CATEGORIES.map(cat => ({ cat, total: transactions.filter(t => t.category === cat).reduce((s, t) => s + t.amount, 0) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
+  const bySource = PAYMENT_SOURCES.map(src => ({ src, total: transactions.filter(t => t.source === src).reduce((s, t) => s + t.amount, 0) }));
 
   const exportSummary = () => {
     const summaryRows = [
-      ["BUDGET.EXE — " + getMonthLabel()],
-      [],
-      ["SUMMARY",""],
-      ["Total Spent", totalSpent.toFixed(2)],
-      ["Budget", "3500.00"],
-      ["Remaining", remaining.toFixed(2)],
-      [],
+      ["BUDGET.EXE — " + getMonthLabel()], [],
+      ["SUMMARY",""], ["Total Spent", totalSpent.toFixed(2)], ["Budget", "3500.00"], ["Remaining", remaining.toFixed(2)], [],
       ["BY CATEGORY","Amount"],
-      ...CATEGORIES.map(cat => {
-        const t = transactions.filter(x => x.category === cat).reduce((s,x) => s + x.amount, 0);
-        return t > 0 ? [cat, t.toFixed(2)] : null;
-      }).filter(Boolean),
-      [],
+      ...CATEGORIES.map(cat => { const t = transactions.filter(x => x.category === cat).reduce((s,x) => s + x.amount, 0); return t > 0 ? [cat, t.toFixed(2)] : null; }).filter(Boolean), [],
       ["BY SOURCE","Amount"],
-      ...PAYMENT_SOURCES.map(src => {
-        const t = transactions.filter(x => x.source === src).reduce((s,x) => s + x.amount, 0);
-        return [src, t.toFixed(2)];
-      }),
-      [],
-      ["TRANSACTIONS"],
-      ["Date","Category","Source","Amount"],
+      ...PAYMENT_SOURCES.map(src => { const t = transactions.filter(x => x.source === src).reduce((s,x) => s + x.amount, 0); return [src, t.toFixed(2)]; }), [],
+      ["TRANSACTIONS"], ["Date","Category","Source","Amount"],
       ...transactions.map(t => [t.date, t.category, t.source, t.amount.toFixed(2)])
     ];
-    const text = summaryRows.map(r => r.join("\t")).join("\n");
-    setExportText(text);
+    setExportText(summaryRows.map(r => r.join("\t")).join("\n"));
     setShowExport(true);
     triggerFlash();
   };
@@ -166,10 +135,9 @@ export default function BudgetTracker() {
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-thumb { background: #00ff41; }
-        select { -webkit-appearance: none; }
       `}</style>
 
-      {flash && <div style={{ position:"fixed", inset:0, background:"rgba(0,255,65,0.12)", zIndex:9999, pointerEvents:"none", animation:"flash 0.18s ease" }} />}
+      {flash && <div style={{ position:"fixed", inset:0, background:"rgba(0,255,65,0.12)", zIndex:9999, pointerEvents:"none" }} />}
       <div style={{ position:"fixed", inset:0, pointerEvents:"none", zIndex:999, background:`linear-gradient(transparent ${scanline}%, rgba(0,255,65,0.03) ${scanline}%, rgba(0,255,65,0.03) ${scanline+2}%, transparent ${scanline+2}%)` }} />
       <div style={{ position:"fixed", inset:0, pointerEvents:"none", zIndex:998, backgroundImage:"repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.15) 2px, rgba(0,0,0,0.15) 4px)" }} />
 
@@ -256,7 +224,7 @@ export default function BudgetTracker() {
       </div>
 
       {transactions.length > 0 && (
-        <button onClick={undoLast} style={{ position:"fixed", bottom:76, left:16, width:52, height:52, background:"transparent", color:"#ff2244", border:"3px solid #ff2244", fontSize:9, cursor:"pointer", fontFamily:PF, boxShadow:"0 0 10px rgba(255,34,68,0.4), 4px 4px 0 #660000", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, letterSpacing:0, textAlign:"center", lineHeight:1.4 }}>↩<br/>UNDO</button>
+        <button onClick={undoLast} style={{ position:"fixed", bottom:76, left:16, width:52, height:52, background:"transparent", color:"#ff2244", border:"3px solid #ff2244", fontSize:9, cursor:"pointer", fontFamily:PF, boxShadow:"0 0 10px rgba(255,34,68,0.4), 4px 4px 0 #660000", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, textAlign:"center", lineHeight:1.4 }}>↩<br/>UNDO</button>
       )}
       <button onClick={openAdd} style={{ position:"fixed", bottom:76, right:16, width:52, height:52, background:"#00ff41", color:"#000", border:"3px solid #00ff41", fontSize:22, cursor:"pointer", fontFamily:PF, boxShadow:"0 0 16px #00ff41, 4px 4px 0 #006620", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100 }}>+</button>
 
@@ -270,7 +238,7 @@ export default function BudgetTracker() {
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.9)", zIndex:200, display:"flex", flexDirection:"column", justifyContent:"flex-end" }}>
           <div style={{ background:"#000", border:"2px solid #00ff41", borderBottom:"none", padding:"8px 10px", boxShadow:"0 0 30px rgba(0,255,65,0.4)" }}>
             <div style={{ textAlign:"center", marginBottom:6 }}>
-              <div style={{ fontSize:36, color:"#00ff41", textShadow:"0 0 10px #00ff41", letterSpacing:2, border:"2px solid #00ff41", padding:"6px 12px", background:"#001a00", ...(flash ? {background:"#003300"} : {}) }}>
+              <div style={{ fontSize:36, color:"#00ff41", textShadow:"0 0 10px #00ff41", letterSpacing:2, border:"2px solid #00ff41", padding:"6px 12px", background: flash ? "#003300" : "#001a00" }}>
                 ${amountStr}
                 <span style={{ display:"inline-block", width:8, height:18, background:"#00ff41", animation:"blink 1s step-end infinite", verticalAlign:"middle", marginLeft:4 }} />
               </div>
